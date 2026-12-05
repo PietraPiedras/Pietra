@@ -294,8 +294,28 @@ function setRango(tipo){var a=today(),b=today();if(tipo==="7")a=dayOf(Date.now()
 function daySales(){var f=document.getElementById("rfair").value;return S.sales.filter(function(s){return inRange(s)&&(!f||s.fair===f);});}
 function rankingUV(v,c){var counts={},totals={};v.forEach(function(x){if(x.c===c){counts[x.k]=(counts[x.k]||0)+1;totals[x.k]=(totals[x.k]||0)+x.price;}});return ITEMS.filter(function(x){return x.c===c;}).map(function(x){return {n:x.n,k:x.k,q:counts[x.k]||0,t:totals[x.k]||0};}).sort(function(a,b){return b.q-a.q||a.n.localeCompare(b.n,"es");});}
 function rankingUVHtml(v){return UVCATS.map(function(c){var r=rankingUV(v,c);return '<div class="card"><h3>Ranking · '+esc(lab(c))+'</h3><p class="muted">Por unidades vendidas, según las fechas y feria seleccionadas. Incluye diseños sin ventas.</p>'+r.map(function(x){return '<div class="row"><span>'+esc(x.n)+'</span><span class="r">×'+x.q+' · '+money(x.t)+'</span></div>';}).join("")+'</div>';}).join("");}
+var STONECATS=["Dijes","Luna","Piedras","SueltasChicas","Anillos","Aros"],stoneRankCat="";
+var STONENAMES=Object.create(null);
+function stoneIdentified(x){return typeof x.n==="string"&&x.n.trim()&&STONECATS.indexOf(x.c)>=0&&x.n!=="Cartoncito de energías"&&x.n!=="Otra piedra suelta"&&x.n!=="Mix de piedras"&&(x.c!=="Anillos"||x.s==="Con piedra")&&(x.c!=="Aros"||x.s==="Con perla");}
+ITEMS.forEach(function(x){if(stoneIdentified(x))STONENAMES[x.k]=x.n;});
+function rankingPiedras(v,c){
+  var rows=Object.create(null);
+  function add(n){var k=norm(n.trim());if(!rows[k])rows[k]={n:n.trim(),q:0,t:0};return rows[k];}
+  ITEMS.forEach(function(x){if((!c||x.c===c)&&stoneIdentified(x))add(x.n);});
+  v.forEach(function(x){if((!c||x.c===c)&&stoneIdentified(x)){var row=add(STONENAMES[x.k]||x.n);row.q++;row.t+=Number(x.price)||0;}});
+  return Object.keys(rows).map(function(k){return rows[k];}).sort(function(a,b){return b.q-a.q||a.n.localeCompare(b.n,"es");});
+}
+function rankingPiedrasHtml(v){
+  var c=stoneRankCat,r=rankingPiedras(v,c),sold=r.filter(function(x){return x.q>0;}),zero=r.filter(function(x){return !x.q;}),max=sold.length?sold[0].q:1;
+  var opts=[["","Todas las piedras"],["Dijes","Cadenas con piedra"],["Luna","Lunas con piedra"],["Piedras","Piedras grandes sueltas"],["SueltasChicas","Piedras pequeñas sueltas"],["Anillos","Anillos con piedra"],["Aros","Aros con piedra"]];
+  var h='<div class="card"><h3>Ranking · Piedras más vendidas</h3><p class="muted">Suma todos los tamaños por nombre de piedra. Ordenado por unidades; respeta las fechas y feria seleccionadas.</p><label for="stoneRankCat" class="muted">Tipo de pieza</label><select id="stoneRankCat" onchange="stoneRankCat=this.value;resumen()">'+opts.map(function(o){return '<option value="'+o[0]+'"'+(c===o[0]?' selected':'')+'>'+esc(o[1])+'</option>';}).join("")+'</select>';
+  h+='<div class="muted">'+sold.reduce(function(a,b){return a+b.q;},0)+' unidades identificadas · '+money(sold.reduce(function(a,b){return a+b.t;},0))+'</div>';
+  h+=sold.length?sold.map(function(x){return '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="display:flex;justify-content:space-between;gap:8px;font-size:.93rem"><b>'+esc(x.n)+'</b><span style="white-space:nowrap;color:var(--muted)">×'+x.q+' · '+money(x.t)+'</span></div><div style="height:7px;background:var(--line);border-radius:8px;margin-top:5px;overflow:hidden" aria-hidden="true"><div style="height:100%;width:'+(100*x.q/max).toFixed(2)+'%;background:var(--accent);border-radius:8px"></div></div></div>';}).join(""):'<p class="muted">Sin ventas de piedras identificadas para este filtro.</p>';
+  if(zero.length)h+='<details style="margin-top:12px"><summary class="muted" style="cursor:pointer">Ver '+zero.length+' piedras sin ventas</summary>'+zero.map(function(x){return '<div class="row"><span>'+esc(x.n)+'</span><span class="r">×0 · $0</span></div>';}).join("")+'</details>';
+  return h+'<p class="muted" style="margin-bottom:0">No incluye piezas sin mineral individual identificado (por ejemplo, botellitas, mezclas o pulseras genéricas). Los nombres del catálogo se conservan.</p></div>';
+}
 function resumen(){fillFairSel();var v=daySales(),tot=v.reduce(function(a,b){return a+b.price;},0),h="";
-  if(!v.length){document.getElementById("rbody").innerHTML='<p class="muted">No hay ventas en esas fechas.</p>'+rankingUVHtml(v);return;}
+  if(!v.length){document.getElementById("rbody").innerHTML='<p class="muted">No hay ventas en esas fechas.</p>'+rankingPiedrasHtml(v)+rankingUVHtml(v);return;}
   h+='<div class="kpis"><div class="kpi"><b>'+money(tot)+'</b><span>Total vendido</span></div><div class="kpi"><b>'+v.length+'</b><span>Piezas</span></div><div class="kpi"><b>'+money(tot/v.length)+'</b><span>Promedio</span></div></div>';
   var dg=groupBy(v,function(s){return dayOf(s.t);}),dk=Object.keys(dg).sort();
   var cs=0,tk=0,sc=0,gt=0,cm=0,seen={},mis={};v.forEach(function(x){cm+=comNeta(x);var c=costoVenta(x);if(c==null){sc++;var mk=x.n+(x.s?" · "+x.s:"");mis[mk]=(mis[mk]||0)+1;}else{cs+=c;tk+=x.price;}if(!seen[x.fair]){seen[x.fair]=1;var f=fairObj(x.fair);if(f&&f.g)gt+=(f.g.comb||0)+(f.g.otros||0);}});
@@ -306,6 +326,7 @@ function resumen(){fillFairSel();var v=daySales(),tot=v.reduce(function(a,b){ret
   if(Object.keys(fg).length>1)h+='<div class="card"><h3>Por feria</h3>'+sumBy(fg).map(function(r){return '<div class="row"><span>'+esc(r.k)+' · '+r.n+'</span><span class="r">'+money(r.t)+'</span></div>';}).join("")+'</div>';
   h+='<div class="card"><h3>Por medio de pago</h3>'+sumBy(groupBy(v,function(s){return s.pay;})).map(function(r){return '<div class="row"><span>'+esc(r.k)+' · '+r.n+'</span><span class="r">'+money(r.t)+'</span></div>';}).join("")+'</div>';
   h+='<div class="card"><h3>Por tipo de pieza</h3>'+sumBy(groupBy(v,function(s){return lab(s.c);})).map(function(r){return '<div class="row"><span>'+esc(r.k)+' · '+r.n+'</span><span class="r">'+money(r.t)+'</span></div>';}).join("")+'</div>';
+  h+=rankingPiedrasHtml(v);
   h+='<div class="card"><h3>Lo que se vendió</h3>'+sumBy(groupBy(v,function(s){return s.n+(s.s?" · "+s.s:"");})).map(function(r){return '<div class="row"><span>'+esc(r.k)+'</span><span class="r">×'+r.n+' · '+money(r.t)+'</span></div>';}).join("")+'</div>';
   h+=rankingUVHtml(v);
   var cg=groupBy(v.filter(function(s){return s.card;}),function(s){return s.card;});
@@ -322,6 +343,7 @@ function textoResumen(){var v=daySales(),tot=v.reduce(function(a,b){return a+b.p
   if(dk.length>1)t+="\n\nPor día:\n"+dk.map(function(k){var a=dg[k];return "- "+fmtD(k)+": "+money(a.reduce(function(x,y){return x+y.price;},0))+" ("+a.length+")";}).join("\n");
   t+="\n\nVendido:\n"+sumBy(groupBy(v,function(s){return s.n+(s.s?" "+s.s:"");})).map(function(r){return "- "+r.k+" x"+r.n;}).join("\n");
   var cg=groupBy(v.filter(function(s){return s.card;}),function(s){return s.card;});
+  t+="\n\nRanking · Piedras más vendidas (todas):\n"+(rankingPiedras(v,"").filter(function(x){return x.q>0;}).map(function(x){return "- "+x.n+" x"+x.q+" · "+money(x.t);}).join("\n")||"Sin ventas identificadas.");
   UVCATS.forEach(function(c){t+="\n\nRanking · "+lab(c)+":\n"+rankingUV(v,c).map(function(x){return "- "+x.n+" x"+x.q+" · "+money(x.t);}).join("\n");});
   t+="\n\nCartones usados:\n"+(Object.keys(cg).length?Object.keys(cg).map(function(k){return "- "+k+" x"+cg[k].length;}).join("\n"):"ninguno");return t;}
 function copiar(t){if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){toast("Copiado",true);},function(){alert(t);});}else{alert(t);}}
